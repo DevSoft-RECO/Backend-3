@@ -37,6 +37,10 @@ return [
 
     'app_madre' => [
         'url' => env('APP_MADRE_URL'),
+        'client_id' => env('APP_MADRE_CLIENT_ID'),
+        'redirect_uri' => env('APP_MADRE_REDIRECT_URI'),
+        'sso_cookie' => env('SSO_COOKIE_PREFIX', 'mercadeo_') . 'sso_token',
+        'xsrf_cookie' => env('SSO_COOKIE_PREFIX', 'mercadeo_') . 'xsrf_token',
     ],
 
 ];

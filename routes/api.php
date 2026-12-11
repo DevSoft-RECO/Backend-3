@@ -11,9 +11,16 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\SSOController;
 
+// Rutas SSO con Cookies HttpOnly (canje PKCE S2S y cierre de sesión)
+Route::post('/sso/exchange', [SSOController::class, 'exchange']);
+Route::post('/sso/logout', [SSOController::class, 'logout']);
+
 Route::middleware('sso')->group(function () {
 
     Route::get('/me', [SSOController::class, 'me']);
+    // Proxies S2S hacia App Madre (Sockets Reverb y Heartbeat de Inactividad)
+    Route::post('/broadcasting/auth', [SSOController::class, 'broadcastingAuth']);
+    Route::post('/sso/heartbeat', [SSOController::class, 'heartbeat']);
     Route::get('/dashboard', [DashboardController::class, 'index']);
 
     // --- AUDIT ---
@@ -47,7 +54,6 @@ Route::middleware('sso')->group(function () {
     Route::get('/solicitudes/export/csv', [SolicitudController::class, 'exportCsv']);
     Route::get('/solicitudes/{solicitud}/file-url', [SolicitudController::class, 'getFileUrl']); // Added this route
     Route::get('/solicitudes', [SolicitudController::class, 'index']);
-    Route::get('/tipos-apoyo', [TipoApoyoController::class, 'index']); // Moved here
     Route::post('/solicitudes', [SolicitudController::class, 'store']);
     Route::put('/solicitudes/{solicitud}', [SolicitudController::class, 'update']);
     Route::delete('/solicitudes/{solicitud}', [SolicitudController::class, 'destroy']);
