@@ -326,7 +326,7 @@ class AdminRuletaController extends Controller
         $fullPath = $destDir . DIRECTORY_SEPARATOR . $filename;
 
         $workingImage = $this->redimensionarGd($srcImage, $origW, $origH, $targetW, $targetH, $useWebp);
-        imagedestroy($srcImage);
+        unset($srcImage);
 
         // Reducir calidad y, si hace falta, dimensiones hasta quedar por debajo de 100 KB
         $bestBinary = null;
@@ -343,7 +343,7 @@ class AdminRuletaController extends Controller
 
                 if ($binary !== false && strlen($binary) <= self::MAX_IMAGE_BYTES) {
                     file_put_contents($fullPath, $binary);
-                    imagedestroy($workingImage);
+                    unset($workingImage);
                     return 'uploads/ruleta/' . $filename;
                 }
             }
@@ -354,14 +354,14 @@ class AdminRuletaController extends Controller
             $nextW = max(96, (int) round($curW * 0.78));
             $nextH = max(96, (int) round($curH * 0.78));
             $resized = $this->redimensionarGd($workingImage, $curW, $curH, $nextW, $nextH, $useWebp);
-            imagedestroy($workingImage);
+            unset($workingImage);
             $workingImage = $resized;
         }
 
         if ($bestBinary !== null) {
             file_put_contents($fullPath, $bestBinary);
         }
-        imagedestroy($workingImage);
+        unset($workingImage);
 
         return 'uploads/ruleta/' . $filename;
     }
@@ -394,12 +394,12 @@ class AdminRuletaController extends Controller
         if (function_exists('imagecropauto')) {
             $cropped = @imagecropauto($srcImage, IMG_CROP_TRANSPARENT);
             if ($cropped !== false && imagesx($cropped) > 8 && imagesy($cropped) > 8) {
-                imagedestroy($srcImage);
+                unset($srcImage);
                 $srcImage = $cropped;
                 imagealphablending($srcImage, false);
                 imagesavealpha($srcImage, true);
             } elseif ($cropped !== false) {
-                imagedestroy($cropped);
+                unset($cropped);
             }
         }
 
@@ -417,11 +417,11 @@ class AdminRuletaController extends Controller
         $fullPath = $destDir . DIRECTORY_SEPARATOR . $filename;
 
         $workingImage = $this->redimensionarGd($srcImage, $origW, $origH, $targetW, $targetH, true);
-        imagedestroy($srcImage);
+        unset($srcImage);
 
         if (!$useWebp) {
             imagepng($workingImage, $fullPath, 8);
-            imagedestroy($workingImage);
+            unset($workingImage);
             return 'uploads/ruleta/' . $filename;
         }
 
@@ -435,7 +435,7 @@ class AdminRuletaController extends Controller
 
                 if ($binary !== false && strlen($binary) <= self::MAX_TITLE_IMAGE_BYTES) {
                     file_put_contents($fullPath, $binary);
-                    imagedestroy($workingImage);
+                    unset($workingImage);
                     return 'uploads/ruleta/' . $filename;
                 }
             }
@@ -445,14 +445,14 @@ class AdminRuletaController extends Controller
             $nextW = max(240, (int) round($curW * 0.80));
             $nextH = max(80, (int) round($curH * 0.80));
             $resized = $this->redimensionarGd($workingImage, $curW, $curH, $nextW, $nextH, true);
-            imagedestroy($workingImage);
+            unset($workingImage);
             $workingImage = $resized;
         }
 
         if ($bestBinary !== null) {
             file_put_contents($fullPath, $bestBinary);
         }
-        imagedestroy($workingImage);
+        unset($workingImage);
 
         return 'uploads/ruleta/' . $filename;
     }
