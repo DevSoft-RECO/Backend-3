@@ -172,9 +172,13 @@ class ExportacionController extends Controller
     private function encodeRow(array $row): array
     {
         return array_map(function ($value) {
-            return is_string($value)
-                ? mb_convert_encoding($value, 'Windows-1252', 'UTF-8')
-                : $value;
+            if (!is_string($value)) {
+                return $value;
+            }
+            if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+                $value = "'" . $value;
+            }
+            return mb_convert_encoding($value, 'Windows-1252', 'UTF-8');
         }, $row);
     }
 }

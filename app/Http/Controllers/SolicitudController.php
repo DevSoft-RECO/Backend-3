@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\SolicitudApoyo;
 use App\Enums\EstadoSolicitud;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class SolicitudController extends Controller
 {
@@ -111,9 +113,9 @@ class SolicitudController extends Controller
             'documento_adjunto' => 'required|file|mimes:pdf|max:5120',
         ]);
 
-        // CAMBIO: Usamos el disco 'gcs' en lugar de 'public', carpeta 'mercadeo' y nombre original con prefijo
         $file = $request->file('documento_adjunto');
-        $filename = uniqid() . '_' . $file->getClientOriginalName();
+        $ext = strtolower($file->extension() ?: 'pdf');
+        $filename = Str::uuid()->toString() . '.' . $ext;
         $path = $file->storeAs('mercadeo/solicitudes/iniciales', $filename, $this->disk);
 
         if (!$path) {
@@ -163,7 +165,8 @@ class SolicitudController extends Controller
 
             return response()->json(['msg' => 'Solicitud en etapa de gestión']);
         } catch (\Throwable $th) {
-            return response()->json(['error' => $th->getMessage(), 'file' => $th->getFile(), 'line' => $th->getLine()], 500);
+            Log::error('Solicitud gestionar error', ['error' => $th->getMessage()]);
+            return response()->json(['error' => 'Error interno al gestionar la solicitud.'], 500);
         }
     }
 
@@ -181,9 +184,9 @@ class SolicitudController extends Controller
                 'documento_firmado' => 'required|file|mimes:pdf|max:5120',
             ]);
 
-            // CAMBIO: Guardamos en 'gcs' dentro de 'mercadeo'
             $file = $request->file('documento_firmado');
-            $filename = uniqid() . '_' . $file->getClientOriginalName();
+            $ext = strtolower($file->extension() ?: 'pdf');
+            $filename = Str::uuid()->toString() . '.' . $ext;
             $path = $file->storeAs('mercadeo/solicitudes/firmados', $filename, $this->disk);
 
             if (!$path) {
@@ -227,9 +230,9 @@ class SolicitudController extends Controller
             'documento_evidencia' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
         ]);
 
-        // CAMBIO: Archivos enviados directo a la nube carpeta 'mercadeo'
         $file = $request->file('documento_evidencia');
-        $path = $file->storeAs('mercadeo/evidencias', uniqid() . '_' . $file->getClientOriginalName(), $this->disk);
+        $ext = strtolower($file->extension() ?: 'pdf');
+        $path = $file->storeAs('mercadeo/evidencias', Str::uuid()->toString() . '.' . $ext, $this->disk);
 
         if (!$path) {
              return response()->json(['error' => 'Error al subir documento evidencia'], 500);
@@ -286,7 +289,8 @@ class SolicitudController extends Controller
 
             return response()->json(['msg' => 'Solicitud Reactivada']);
         } catch (\Throwable $th) {
-            return response()->json(['error' => $th->getMessage(), 'trace' => $th->getTraceAsString()], 500);
+            Log::error('Solicitud reactivar error', ['error' => $th->getMessage()]);
+            return response()->json(['error' => 'Error interno al reactivar la solicitud.'], 500);
         }
     }
 
@@ -331,7 +335,8 @@ class SolicitudController extends Controller
                 Storage::disk($this->disk)->delete($solicitud->path_documento_adjunto);
             }
             $file = $request->file('documento_adjunto');
-            $filename = uniqid() . '_' . $file->getClientOriginalName();
+            $ext = strtolower($file->extension() ?: 'pdf');
+            $filename = Str::uuid()->toString() . '.' . $ext;
             $path = $file->storeAs('mercadeo/solicitudes/iniciales', $filename, $this->disk);
 
             if (!$path) {
@@ -456,11 +461,11 @@ class SolicitudController extends Controller
 
             // Datos
             foreach ($solicitudes as $s) {
-                fputcsv($file, [
+                $row = [
                     $s->id,
-                    $s->agencia_id,         // Matches 'Agencia ID' header
-                    $s->usuario_creacion,   // Matches 'Usuario Creación' header
-                    $s->estado->value,      // Matches 'Estado' header
+                    $s->agencia_id,
+                    $s->usuario_creacion,
+                    $s->estado->value,
                     $s->created_at,
                     $s->fecha_solicitud,
                     $s->fecha_evento_inicio,
@@ -488,7 +493,16 @@ class SolicitudController extends Controller
                     $s->path_documento_firmado ? 'Sí' : 'No',
                     $s->path_documento_evidencia ? 'Sí' : 'No',
                     $s->updated_at
-                ]);
+                ];
+
+                $safeRow = array_map(function ($value) {
+                    if (is_string($value) && $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+                        return "'" . $value;
+                    }
+                    return $value;
+                }, $row);
+
+                fputcsv($file, $safeRow);
             }
 
             fclose($file);

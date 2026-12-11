@@ -3,6 +3,9 @@
 .env
 .env.backup
 .env.production
+env.txt
+env*.txt
+configuracion.txt
 .phpactor.json
 .phpunit.result.cache
 /.fleet

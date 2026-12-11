@@ -23,58 +23,82 @@ class BackupWorkerCommand extends Command
 
     public function handle()
     {
-        $filename = $this->option('file');
-        $callbackUrl = $this->option('callback');
+        $rawFilename = (string) $this->option('file');
+        $filename = basename($rawFilename);
+        $callbackUrl = (string) $this->option('callback');
         $userId = $this->option('user');
-        $appKey = $this->option('app');
+        $appKey = (string) $this->option('app');
 
-        $dbName = config('database.connections.mysql.database');
-        $dbUser = config('database.connections.mysql.username');
-        $dbPass = config('database.connections.mysql.password');
-        $dbHost = config('database.connections.mysql.host');
-        $dbPort = config('database.connections.mysql.port', '3306');
+        if ($filename === '' || $filename !== $rawFilename || !preg_match('/^[a-zA-Z0-9._-]+\.sql(\.gz)?$/', $filename)) {
+            Log::error('BackupWorker: Nombre de archivo inválido.');
+            $this->sendCallback($callbackUrl, $appKey, $filename, 'failed', $userId, 'Nombre de archivo inválido.');
+            return self::FAILURE;
+        }
+
+        $dbName = (string) config('database.connections.mysql.database');
+        $dbUser = (string) config('database.connections.mysql.username');
+        $dbPass = (string) config('database.connections.mysql.password', '');
+        $dbHost = (string) config('database.connections.mysql.host');
+        $dbPort = (string) config('database.connections.mysql.port', '3306');
 
         $backupDir = storage_path('app/backups');
         $filePath = $backupDir . DIRECTORY_SEPARATOR . $filename;
 
-        // Obtener la ruta del ejecutable mysqldump desde config
-        $mysqldumpPath = config('backups.mysqldump_path') ?? config('backups.pg_dump_path') ?? 'mysqldump';
+        $mysqldumpPath = (string) (config('backups.mysqldump_path') ?? config('backups.pg_dump_path') ?? 'mysqldump');
 
-        // Construir comando de volcado
         $isWindows = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
-        $passOpt = $dbPass ? "-p\"{$dbPass}\"" : "";
+        $binArg = escapeshellarg($mysqldumpPath);
+        $hostArg = escapeshellarg($dbHost);
+        $portArg = escapeshellarg($dbPort);
+        $userArg = escapeshellarg($dbUser);
+        $dbArg = escapeshellarg($dbName);
+        $outArg = escapeshellarg($filePath);
 
         if ($isWindows) {
-            // En Windows (Laragon / Desarrollo)
-            // Hacemos dump directo
-            $command = "\"{$mysqldumpPath}\" -h {$dbHost} -P {$dbPort} -u {$dbUser} {$passOpt} {$dbName} > \"" . $filePath . "\"";
+            $command = "{$binArg} -h {$hostArg} -P {$portArg} -u {$userArg} {$dbArg} > {$outArg}";
         } else {
-            // En Linux (Producción)
-            // Hacemos dump y lo pasamos por gzip
-            $command = "\"{$mysqldumpPath}\" -h {$dbHost} -P {$dbPort} -u {$dbUser} {$passOpt} {$dbName} | gzip > \"" . $filePath . "\"";
+            $command = "{$binArg} -h {$hostArg} -P {$portArg} -u {$userArg} {$dbArg} | gzip > {$outArg}";
         }
 
-        Log::info("BackupWorker: Iniciando comando: {$command}");
+        Log::info("BackupWorker: Iniciando respaldo de base de datos hacia {$filename}");
 
         $output = [];
         $resultCode = null;
-        exec($command, $output, $resultCode);
+        $previousMysqlPwd = getenv('MYSQL_PWD');
 
-        // Verificar el resultado
+        try {
+            if ($dbPass !== '') {
+                putenv("MYSQL_PWD={$dbPass}");
+            }
+            exec($command, $output, $resultCode);
+        } finally {
+            if ($previousMysqlPwd === false) {
+                putenv('MYSQL_PWD');
+            } else {
+                putenv("MYSQL_PWD={$previousMysqlPwd}");
+            }
+        }
+
         if ($resultCode === 0 && file_exists($filePath)) {
             Log::info("BackupWorker: Respaldo generado con éxito: {$filename}");
             $size = filesize($filePath);
             $this->sendCallback($callbackUrl, $appKey, $filename, 'success', $userId, null, $size);
-        } else {
-            $errorMsg = "Error al ejecutar mysqldump. Código de salida: {$resultCode}";
-            Log::error("BackupWorker: " . $errorMsg);
-            $this->sendCallback($callbackUrl, $appKey, $filename, 'failed', $userId, $errorMsg);
+            return self::SUCCESS;
         }
+
+        $errorMsg = "Error al ejecutar mysqldump. Código de salida: {$resultCode}";
+        Log::error("BackupWorker: " . $errorMsg);
+        $this->sendCallback($callbackUrl, $appKey, $filename, 'failed', $userId, $errorMsg);
+        return self::FAILURE;
     }
 
     private function sendCallback($url, $appKey, $filename, $status, $userId, $error = null, $size = null)
     {
         $token = config('backups.token');
+        if (!is_string($token) || $token === '') {
+            Log::error('BackupWorker: BACKUP_MADRE_TOKEN no está configurado.');
+            return;
+        }
         $timestamp = time();
 
         $payloadData = [

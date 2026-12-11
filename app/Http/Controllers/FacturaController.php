@@ -157,14 +157,18 @@ public function exportCsv(Request $request)
 }
 
 /**
- * Convierte cada valor a Windows-1252 para Excel
+ * Sanitiza contra CSV Formula Injection y convierte cada valor a Windows-1252 para Excel
  */
 private function encodeRow(array $row): array
 {
     return array_map(function ($value) {
-        return is_string($value)
-            ? mb_convert_encoding($value, 'Windows-1252', 'UTF-8')
-            : $value;
+        if (!is_string($value)) {
+            return $value;
+        }
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            $value = "'" . $value;
+        }
+        return mb_convert_encoding($value, 'Windows-1252', 'UTF-8');
     }, $row);
 }
 
