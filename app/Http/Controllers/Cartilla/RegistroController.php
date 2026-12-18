@@ -34,25 +34,37 @@ class RegistroController extends Controller
                     $mensaje = "Asignación estándar por Crédito Nuevo: {$stickers} stickers.";
                     break;
                 case 'PLAZO_FIJO':
-                    $stickersBase = $mecanica['stickers_plazo_fijo'] ?? 15;
+                    $stickersBase = (int) ($mecanica['stickers_plazo_fijo'] ?? 15);
+                    $limiteDiario = (int) ($mecanica['plazo_fijo_limite_diario'] ?? 2);
+                    $maxStickersDiarios = $limiteDiario * $stickersBase;
+
                     if (!empty($codigoCliente) && !empty($mecanica['plazo_fijo_unico_diario'])) {
-                        $registroExistente = Registro::with('agencia')
+                        $registrosHoy = Registro::with('agencia')
                             ->where('codigo_cliente', $codigoCliente)
                             ->where('accion', 'PLAZO_FIJO')
                             ->where('stickers', '>', 0)
                             ->whereDate('created_at', Carbon::today('America/Guatemala'))
-                            ->first();
+                            ->orderBy('created_at', 'asc')
+                            ->get();
 
-                        if ($registroExistente) {
+                        $cantidadHoy = $registrosHoy->count();
+                        $stickersHoy = (int) $registrosHoy->sum('stickers');
+
+                        if ($cantidadHoy >= $limiteDiario || $stickersHoy >= $maxStickersDiarios) {
                             $yaRegistroPlazoFijo = true;
                             $stickers = 0;
-                            $agenciaNombre = $registroExistente->agencia->nombre ?? 'otra agencia';
-                            $fechaFormateada = $registroExistente->created_at->format('H:i');
-                            $detalleExistente = "El asociado ya registró un Plazo Fijo el día de hoy en {$agenciaNombre} (a las {$fechaFormateada} hrs).";
-                            $mensaje = "⚠️ 0 stickers asignados. {$detalleExistente}";
+                            $detalles = $registrosHoy->map(function ($reg) {
+                                $ag = $reg->agencia->nombre ?? 'otra agencia';
+                                $hora = $reg->created_at->format('H:i');
+                                return "{$ag} ({$hora} hrs)";
+                            })->implode(', ');
+                            $detalleExistente = "El asociado ya registró {$cantidadHoy} de {$limiteDiario} Plazos Fijos permitidos hoy ({$stickersHoy}/{$maxStickersDiarios} stickers) en: {$detalles}.";
+                            $mensaje = "⚠️ 0 stickers asignados. Límite diario alcanzado ({$limiteDiario} Plazos Fijos / {$maxStickersDiarios} stickers por día).";
                         } else {
-                            $stickers = $stickersBase;
-                            $mensaje = "Asignación por Plazo Fijo: {$stickers} stickers.";
+                            $stickers = min($stickersBase, $maxStickersDiarios - $stickersHoy);
+                            $numeroRegistro = $cantidadHoy + 1;
+                            $totalConEste = $stickersHoy + $stickers;
+                            $mensaje = "Asignación por Plazo Fijo ({$numeroRegistro} de {$limiteDiario} hoy): {$stickers} stickers ({$totalConEste}/{$maxStickersDiarios} hoy).";
                         }
                     } else {
                         $stickers = $stickersBase;
@@ -194,18 +206,27 @@ class RegistroController extends Controller
                     $stickers = $mecanica['stickers_credito_nuevo'] ?? 15;
                     break;
                 case 'PLAZO_FIJO':
-                    $stickers = $mecanica['stickers_plazo_fijo'] ?? 15;
-                    // Regla de Plazo Fijo único diario global
+                    $stickersBase = (int) ($mecanica['stickers_plazo_fijo'] ?? 15);
+                    $limiteDiario = (int) ($mecanica['plazo_fijo_limite_diario'] ?? 2);
+                    $maxStickersDiarios = $limiteDiario * $stickersBase;
+                    $stickers = $stickersBase;
+
+                    // Regla de límite diario global de Plazo Fijo (por defecto 2 al día / 30 stickers)
                     if (!empty($mecanica['plazo_fijo_unico_diario'])) {
-                        $yaExiste = Registro::where('codigo_cliente', $data['codigo_cliente'])
+                        $registrosHoy = Registro::where('codigo_cliente', $data['codigo_cliente'])
                             ->where('accion', 'PLAZO_FIJO')
                             ->where('stickers', '>', 0)
                             ->whereDate('created_at', Carbon::today('America/Guatemala'))
                             ->lockForUpdate()
-                            ->exists();
+                            ->get();
 
-                        if ($yaExiste) {
+                        $cantidadHoy = $registrosHoy->count();
+                        $stickersHoy = (int) $registrosHoy->sum('stickers');
+
+                        if ($cantidadHoy >= $limiteDiario || $stickersHoy >= $maxStickersDiarios) {
                             $stickers = 0; // Se registra pero con 0 stickers
+                        } else {
+                            $stickers = min($stickersBase, $maxStickersDiarios - $stickersHoy);
                         }
                     }
                     break;
@@ -434,19 +455,28 @@ class RegistroController extends Controller
                     $stickers = $mecanica['stickers_credito_nuevo'] ?? 15;
                     break;
                 case 'PLAZO_FIJO':
-                    $stickers = $mecanica['stickers_plazo_fijo'] ?? 15;
+                    $stickersBase = (int) ($mecanica['stickers_plazo_fijo'] ?? 15);
+                    $limiteDiario = (int) ($mecanica['plazo_fijo_limite_diario'] ?? 2);
+                    $maxStickersDiarios = $limiteDiario * $stickersBase;
+                    $stickers = $stickersBase;
+
                     if (!empty($mecanica['plazo_fijo_unico_diario'])) {
-                        // Buscamos si existe otro plazo fijo en la misma fecha (excluyendo el registro actual)
-                        $yaExiste = Registro::where('codigo_cliente', $data['codigo_cliente'])
+                        // Buscamos los otros plazos fijos en la misma fecha (excluyendo el registro actual)
+                        $registrosHoy = Registro::where('codigo_cliente', $data['codigo_cliente'])
                             ->where('id', '!=', $registro->id)
                             ->where('accion', 'PLAZO_FIJO')
                             ->where('stickers', '>', 0)
                             ->whereDate('created_at', $registro->created_at->toDateString())
                             ->lockForUpdate()
-                            ->exists();
+                            ->get();
 
-                        if ($yaExiste) {
+                        $cantidadHoy = $registrosHoy->count();
+                        $stickersHoy = (int) $registrosHoy->sum('stickers');
+
+                        if ($cantidadHoy >= $limiteDiario || $stickersHoy >= $maxStickersDiarios) {
                             $stickers = 0;
+                        } else {
+                            $stickers = min($stickersBase, $maxStickersDiarios - $stickersHoy);
                         }
                     }
                     break;

@@ -133,7 +133,8 @@ class CartillaSeeder extends Seeder
                 'stickers_cartilla_completa' => 30,
                 'prefijo_cuenta' => '126',
                 'digitos_cuenta' => 15,
-                'plazo_fijo_unico_diario' => true
+                'plazo_fijo_unico_diario' => true,
+                'plazo_fijo_limite_diario' => 2
             ],
             'alertas_agencia' => [
                 'stickers' => 500,
