@@ -11,6 +11,7 @@ use App\Models\Cartilla\Configuracion;
 use App\Models\Cartilla\Agencia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 
 class RegistroController extends Controller
@@ -253,7 +254,9 @@ class RegistroController extends Controller
                     ->lockForUpdate()
                     ->first();
                 if (!$stockStickers || $stockStickers->cantidad < $stickers) {
-                    throw new \Exception("Inventario insuficiente de stickers en la agencia (Stock disponible: " . ($stockStickers->cantidad ?? 0) . ")");
+                    throw ValidationException::withMessages([
+                        'stickers' => "Inventario insuficiente de stickers en la agencia (Stock disponible: " . ($stockStickers->cantidad ?? 0) . ", requeridos: {$stickers})."
+                    ]);
                 }
             }
 
@@ -263,7 +266,9 @@ class RegistroController extends Controller
                     ->lockForUpdate()
                     ->first();
                 if (!$stockCartillas || $stockCartillas->cantidad < 1) {
-                    throw new \Exception("Inventario insuficiente de cartillas en la agencia.");
+                    throw ValidationException::withMessages([
+                        'cartilla_nueva' => "Inventario insuficiente de cartillas en la agencia (Stock disponible: " . ($stockCartillas->cantidad ?? 0) . ")."
+                    ]);
                 }
             }
 
@@ -274,7 +279,9 @@ class RegistroController extends Controller
                     ->lockForUpdate()
                     ->first();
                 if (!$stockPromo || $stockPromo->cantidad < 1) {
-                    throw new \Exception("Inventario insuficiente del promocional '{$data['promocional_entregado']}' en la agencia.");
+                    throw ValidationException::withMessages([
+                        'promocional_entregado' => "Inventario insuficiente del promocional '{$data['promocional_entregado']}' en la agencia (Stock disponible: " . ($stockPromo->cantidad ?? 0) . ")."
+                    ]);
                 }
             }
 
@@ -503,7 +510,9 @@ class RegistroController extends Controller
                     ->lockForUpdate()
                     ->first();
                 if (!$stockStickers || $stockStickers->cantidad < $stickers) {
-                    throw new \Exception("Inventario insuficiente de stickers en la agencia (Stock disponible: " . ($stockStickers->cantidad ?? 0) . ")");
+                    throw ValidationException::withMessages([
+                        'stickers' => "Inventario insuficiente de stickers en la agencia (Stock disponible: " . ($stockStickers->cantidad ?? 0) . ", requeridos: {$stickers})."
+                    ]);
                 }
             }
 
@@ -513,7 +522,9 @@ class RegistroController extends Controller
                     ->lockForUpdate()
                     ->first();
                 if (!$stockCartillas || $stockCartillas->cantidad < 1) {
-                    throw new \Exception("Inventario insuficiente de cartillas en la agencia.");
+                    throw ValidationException::withMessages([
+                        'cartilla_nueva' => "Inventario insuficiente de cartillas en la agencia (Stock disponible: " . ($stockCartillas->cantidad ?? 0) . ")."
+                    ]);
                 }
             }
 
@@ -524,7 +535,9 @@ class RegistroController extends Controller
                     ->lockForUpdate()
                     ->first();
                 if (!$stockPromo || $stockPromo->cantidad < 1) {
-                    throw new \Exception("Inventario insuficiente del promocional '{$data['promocional_entregado']}' en la agencia.");
+                    throw ValidationException::withMessages([
+                        'promocional_entregado' => "Inventario insuficiente del promocional '{$data['promocional_entregado']}' en la agencia (Stock disponible: " . ($stockPromo->cantidad ?? 0) . ")."
+                    ]);
                 }
             }
 
@@ -604,7 +617,7 @@ class RegistroController extends Controller
                 'cartilla_completada'   => $data['cartilla_completada'] ?? false,
                 'sorteo'                => $data['cartilla_completada'] ?? false,
                 'promocional_entregado' => $data['promocional_entregado'] ?? null,
-                'notas'                 => $data['notes'] ?? null,
+                'notas'                 => $data['notas'] ?? null,
             ]);
 
             return response()->json(['msg' => 'Registro actualizado', 'data' => $registro]);
